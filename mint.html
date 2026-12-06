@@ -612,7 +612,67 @@
   };
 
   // ─── MINT ─────────────────────────────────────────────────
-    window.mintMoment = async function() {
+  async function addWatermark(blob) {
+    if (capturedType !== 'photo') return blob;
+    
+    try {
+      return await new Promise((resolve, reject) => {
+        const img = new Image();
+        const icon = new Image();
+        const url = URL.createObjectURL(blob);
+        
+        img.onerror = reject;
+        icon.onerror = reject;
+        
+        img.onload = () => {
+          icon.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = img.width;
+              canvas.height = img.height;
+              const ctx = canvas.getContext('2d');
+              
+              ctx.drawImage(img, 0, 0);
+              
+              const iconSize = img.width * 0.12;
+              const padding = img.width * 0.04;
+              const x = img.width - iconSize - padding;
+              const y = img.height - iconSize - padding;
+              const radius = iconSize * 0.22;
+
+              ctx.save();
+              ctx.shadowColor = 'rgba(107, 173, 232, 0.9)';
+              ctx.shadowBlur = iconSize * 0.4;
+              ctx.fillStyle = 'rgba(0,0,0,0)';
+              ctx.beginPath();
+              ctx.roundRect(x, y, iconSize, iconSize, radius);
+              ctx.fill();
+              ctx.restore();
+
+              ctx.save();
+              ctx.beginPath();
+              ctx.roundRect(x, y, iconSize, iconSize, radius);
+              ctx.clip();
+              ctx.drawImage(icon, x, y, iconSize, iconSize);
+              ctx.restore();
+              
+              URL.revokeObjectURL(url);
+              canvas.toBlob(resolve, 'image/jpeg', 0.92);
+            } catch(e) {
+              reject(e);
+            }
+          };
+          icon.src = '/icon.png';
+        };
+        img.src = url;
+      });
+    } catch(e) {
+      console.log('Watermark failed, using original:', e.message);
+      return blob;
+    }
+  }
+
+  window.mintMoment = async function() {
     if (!capturedBlob || !currentUser) return;
 
     showScreen('minting-screen');
@@ -621,7 +681,8 @@
     try {
 
       // Upload media to IPFS
-      const file = new File([capturedBlob], capturedType === 'photo' ? 'moment.jpg' : 'moment.mp4', {
+      const watermarkedBlob = await addWatermark(capturedBlob);
+      const file = new File([watermarkedBlob], capturedType === 'photo' ? 'moment.jpg' : 'moment.mp4', {
         type: capturedType === 'photo' ? 'image/jpeg' : 'video/mp4'
       });
 
